@@ -13,6 +13,7 @@ class Agent:
 
         self.aggressionFactor = configuration["aggressionFactor"]
         self.baseInterestRate = configuration["baseInterestRate"]
+        self.decisionMaker = configuration["decisionMaker"]
         self.decisionModel = configuration["decisionModel"]
         self.decisionModelAgeismFactor = configuration["decisionModelAgeismFactor"]
         self.decisionModelFactor = configuration["decisionModelFactor"]
@@ -573,7 +574,8 @@ class Agent:
             self.lastSugar = self.sugar
             self.lastSpice = self.spice
             # Beginning of timestep actions
-            self.moveToBestCell(predeterminedMove)
+            if self.decisionMaker == "deterministic":
+                self.moveToBestCell(predeterminedMove)
             self.updateNeighbors()
             # Middle of timestep actions
             self.collectResourcesAtCell()
