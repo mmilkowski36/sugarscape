@@ -579,7 +579,9 @@ class Sugarscape:
         configs = self.configuration
         aggressionFactor = configs["agentAggressionFactor"]
         baseInterestRate = configs["agentBaseInterestRate"]
-        decisionMaker = configs["agentDecisionMaker"]
+        decisionMakers = configs["agentDecisionMaker"]
+        if type(decisionMakers) != list:
+            decisionMakers = [decisionMakers]
         decisionModelAgeismFactor = configs["agentDecisionModelAgeismFactor"]
         decisionModelFactor = configs["agentDecisionModelFactor"]
         decisionModelLookaheadDiscount = configs["agentDecisionModelLookaheadDiscount"]
@@ -685,6 +687,7 @@ class Sugarscape:
             configurations[config]["decimals"] = decimals
 
         decisionModels = []
+        decisionMakerEndowments = []
         endowments = []
         immuneSystems = []
         racialTags = self.generateAgentRacialTags(numAgents)
@@ -697,6 +700,7 @@ class Sugarscape:
             sexDistributionCountdown = math.floor(sexDistributionCountdown / (maleToFemaleRatio + 1)) * maleToFemaleRatio
 
         for i in range(numAgents):
+            decisionMakerEndowments.append(decisionMakers[i % len(decisionMakers)])
             for config in configurations.values():
                 config["endowments"].append(config["curr"])
                 config["curr"] += config["inc"]
@@ -731,10 +735,11 @@ class Sugarscape:
         random.setstate(randomNumberReset)
         random.shuffle(sexes)
         random.shuffle(decisionModels)
+        random.shuffle(decisionMakerEndowments)
         for i in range(numAgents):
             agentEndowment = {"seed": self.seed, "sex": sexes[i], "racialTags": racialTags.pop(), "tags": tags.pop(), "tagPreferences": tagPreferences, "tagging": tagging,
                               "immuneSystem": immuneSystems.pop(), "inheritancePolicy": inheritancePolicy,
-                              "decisionMaker": decisionMaker, "decisionModel": decisionModels.pop(), "decisionModelLookaheadFactor": decisionModelLookaheadFactor,
+                              "decisionMaker": decisionMakerEndowments.pop(), "decisionModel": decisionModels.pop(), "decisionModelLookaheadFactor": decisionModelLookaheadFactor,
                               "movementMode": movementMode, "neighborhoodMode": neighborhoodMode, "visionMode": visionMode,
                               "depressionFactor": depressionFactors[i], "follower": True}
             for config in configurations:
@@ -1866,6 +1871,7 @@ if __name__ == "__main__":
                      "agentLeader": False,
                      "agentLendingFactor": [0, 0],
                      "agentLoanDuration": [0, 0],
+                     "agentLLMPromptFile": "prompts/default.txt",
                      "agentLogfile": None,
                      "agentLookaheadFactor": [0, 0],
                      "agentMaleInfertilityAge": [0, 0],

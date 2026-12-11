@@ -1,6 +1,7 @@
 {
     "__README__": "Default values for helper scripts. Details can be found in the README.",
     "dataCollectionOptions": {
+        "decisionMakers": ["deterministic"],
         "decisionModels": [["none"]],
         "numParallelSimJobs": 1,
         "numSeeds": 100,
@@ -42,6 +43,7 @@
         "agentLeader": false,
         "agentLendingFactor": [1, 1],
         "agentLoanDuration": [5, 5],
+        "agentLLMPromptFile": "prompts/default.txt",
         "agentLogfile": null,
         "agentLookaheadFactor": [1, 10],
         "agentMaleInfertilityAge": [50, 60],

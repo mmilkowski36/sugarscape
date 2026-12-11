@@ -1,8 +1,12 @@
 import hashlib
+import json
 import math
+import os
 import random
 import re
 import sys
+import subprocess
+
 
 class Agent:
     def __init__(self, agentID, birthday, cell, configuration):
@@ -576,7 +580,7 @@ class Agent:
             self.lastSpice = self.spice
             self.removeDeadSocialNetworkEntries()
             # Beginning of timestep actions
-            if self.decisionMaker == "deterministic":
+            if self.decisionMaker != "deterministic":
                 self.moveToBestCell(predeterminedMove)
             self.updateNeighbors()
             # Middle of timestep actions
@@ -735,6 +739,8 @@ class Agent:
             bestCell = self.findBestEthicalCell(potentialCells[:], greedyBestCell)
         if bestCell == None:
             bestCell = greedyBestCell
+        if self.decisionMaker != "deterministic":
+            bestCell = self.findLLMCell(potentialCells)
         if bestCell == greedyBestCell:
             self.lastMoveOptimal = True
         else:
@@ -1012,6 +1018,86 @@ class Agent:
             if self.tags[i] != neighborTags[i]:
                 hammingDistance += 1
         return hammingDistance
+
+    def findLLMCell(self, cells):
+        configuration = self.cell.environment.sugarscape.configuration
+        envPath = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
+        if os.path.exists(envPath):
+            with open(envPath) as envFile:
+                for line in envFile:
+                    line = line.strip()
+                    if line == "" or line.startswith("#") or "=" not in line:
+                        continue
+                    key, value = line.split("=", 1)
+                    key = key.strip()
+                    value = value.strip().strip("\"'")
+                    if key != "" and key not in os.environ:
+                        os.environ[key] = value
+
+        apiKey = os.environ.get("LLM_API_KEY")
+        baseURL = os.environ.get("LLM_BASE_URL")
+        if baseURL == None:
+            raise RuntimeError("LLM_BASE_URL must be set when agentDecisionMaker selects an LLM model.")
+        model = self.decisionMaker
+        maxTokens = int(os.environ.get("LLM_MAX_TOKENS", 100))
+        temperature = float(os.environ.get("LLM_TEMPERATURE", 0.7))
+        timeout = float(os.environ.get("LLM_TIMEOUT", 60))
+        endpoint = baseURL.rstrip("/")
+        if not endpoint.endswith("/chat/completions"):
+            endpoint += "/chat/completions"
+
+        choices = []
+        for index, candidate in enumerate(cells):
+            targetCell = candidate["cell"]
+            choices.append({"choice": index,
+                            "x": targetCell.x,
+                            "y": targetCell.y,
+                            "travelDistance": candidate["range"],
+                            "resources": candidate["wealth"],
+                            "occupied": targetCell.agent != None})
+
+        prompt = {"agent": {"age": self.age,
+                            "sugar": self.sugar,
+                            "sugarMetabolism": self.sugarMetabolism,
+                            "spice": self.spice,
+                            "spiceMetabolism": self.spiceMetabolism,
+                            "vision": self.findVision()},
+                  "choices": choices,
+                  "timestep": self.timestep}
+        promptPath = os.path.join(os.path.dirname(os.path.abspath(__file__)), configuration["agentLLMPromptFile"])
+        with open(promptPath) as promptFile:
+            systemPrompt = promptFile.read().strip()
+        body = {"model": model,
+                "messages": [{"role": "system", "content": systemPrompt},
+                             {"role": "user", "content": json.dumps(prompt)}],
+                "temperature": temperature,
+                "max_tokens": maxTokens}
+        command = ["curl", "--fail", "--silent", "--show-error",
+                   "--max-time", str(timeout),
+                   "--header", "Content-Type: application/json"]
+        if apiKey != None:
+            command.extend(["--header", f"Authorization: Bearer {apiKey}"])
+        command.extend(["--data-binary", json.dumps(body), endpoint])
+        try:
+            response = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                      universal_newlines=True, timeout=timeout)
+        except subprocess.TimeoutExpired as error:
+            raise RuntimeError(f"LLM request failed: {error}") from error
+        if response.returncode != 0:
+            raise RuntimeError(f"LLM request failed: {response.stderr.strip()}")
+        try:
+            result = json.loads(response.stdout)
+        except json.JSONDecodeError as error:
+            raise RuntimeError(f"LLM response was not valid JSON: {response.stdout}") from error
+
+        content = result["choices"][0]["message"]["content"]
+        try:
+            choice = int(json.loads(content)["choice"])
+        except (ValueError, TypeError, KeyError, json.JSONDecodeError) as error:
+            raise RuntimeError(f"LLM response must be a JSON object with an integer choice: {content}") from error
+        if choice < 0 or choice >= len(cells):
+            raise RuntimeError(f"LLM selected invalid choice {choice}; valid choices are 0 through {len(cells) - 1}.")
+        return cells[choice]["cell"]
 
     def findHappiness(self):
         return self.conflictHappiness + self.familyHappiness + self.healthHappiness + self.socialHappiness + self.wealthHappiness

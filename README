@@ -162,6 +162,14 @@ agentDecisionModels: [string, ...]
     Note: Adding "Dynamic" after some decision model names enforces dynamic selfishness.
     Default: ["none"]
 
+agentDecisionMaker: string or [string, ...]
+    Select the movement decision maker. "deterministic" uses the built-in cell ranking; any other value is sent as the LLM model name.
+    Default: "deterministic"
+
+agentLLMPromptFile: string
+    Path to the system prompt file, relative to the repository root.
+    Default: "prompts/default.txt"
+
 agentDecisionModelRacismFactor: [float, float]
     Set how much agents prioritize the welfare of their own race or configured in-group races over others.
     Note: Valid range is [0.0, 1.0], use -1 to disable.
@@ -613,9 +621,16 @@ timesteps: int
     Default: 200
 
 Other JSON Configurable Options:
+decisionMakers: [string, ...]
+    Decision maker values to compare during data collection. Use "deterministic" or an LLM model name. Each value is run with each decision model and seed.
+    Default: ["deterministic"]
+
 decisionModels: [[string, ...], ...]
     Set the agent decision models to be tested in data collection.
     Default: [["none"]]
+
+LLM setup:
+    Set LLM_BASE_URL to the provider's OpenAI-compatible chat completions base URL in a .env file in the repository root. Set LLM_API_KEY when the provider requires a key. Set agentDecisionMaker to the provider's model name. Optionally set LLM_MAX_TOKENS (default 100), LLM_TEMPERATURE (default 0.7), and LLM_TIMEOUT (default 60 seconds) in .env. Edit prompts/default.txt or point agentLLMPromptFile to another prompt file. Keep .env private. Each LLM agent makes a chat completion request whenever it moves. The request uses the curl command-line tool.
 
 numParallelSimJobs: int
     Set the number of simulations to run in parallel during data collection.

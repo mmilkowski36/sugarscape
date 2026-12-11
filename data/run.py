@@ -14,6 +14,7 @@ def createConfigurations(config, path, mode="json"):
         if path[-1] != '/':
             path = path + '/'
         dataOpts = config["dataCollectionOptions"]
+        decisionMakers = dataOpts.get("decisionMakers", ["deterministic"])
         parameter = dataOpts["parameterSweep"] if "parameterSweep" in dataOpts else None
         parameterPercentage = dataOpts["parameterPercentage"] if "parameterPercentage" in dataOpts else False
         parameterRange = dataOpts["parameterRange"] if "parameterRange" in dataOpts else []
@@ -29,39 +30,42 @@ def createConfigurations(config, path, mode="json"):
             parameterRange = range(parameterRange[0], parameterRange[1] + 1, parameterRange[2])
 
         for seed in seeds:
-            for model in dataOpts["decisionModels"]:
-                for param in parameterRange:
-                    modelString = model
-                    if type(model) == list:
-                        modelString = '_'.join(model)
-                    paramString = '.'
-                    simOpts = config["sugarscapeOptions"]
-                    simOpts["agentDecisionModels"] = model
-                    simOpts["seed"] = seed
-                    if validParameter == True:
-                        paramString = f".{param}{parameter}."
-                        paramValue = param / 100.0 if parameterPercentage == True else param
-                        simOpts[parameter] = paramValue if type(simOpts[parameter]) != list else [paramValue, paramValue]
-                    filename = f"{path}{modelString}{paramString}{seed}"
-                    agentLogname = f"{path}agents.{modelString}{paramString}{seed}"
-                    if mode == "json":
-                        simOpts["logfile"] = f"{filename}.json"
-                        if simOpts["agentLogfile"] != None:
-                            simOpts["agentLogfile"] = f"{agentLogname}.json"
-                        simOpts["logfileFormat"] = "json"
-                    else:
-                        simOpts["logfile"] = f"{filename}.csv"
-                        if simOpts["agentLogfile"] != None:
-                            simOpts["agentLogfile"] = f"{agentLogname}.csv"
-                        simOpts["logfileFormat"] = "csv"
-                    # Enforce noninteractive, no-output mode
-                    simOpts["headlessMode"] = True
-                    simOpts["debugMode"] = ["none"]
-                    confFilePath = f"{filename}.config"
-                    confFiles.append(confFilePath)
-                    conf = open(confFilePath, 'w')
-                    conf.write(json.dumps(simOpts))
-                    conf.close()
+            for decisionMaker in decisionMakers:
+                for model in dataOpts["decisionModels"]:
+                    for param in parameterRange:
+                        decisionMakerString = decisionMaker.replace("/", "_").replace(":", "_")
+                        modelString = model
+                        if type(model) == list:
+                            modelString = '_'.join(model)
+                        paramString = '.'
+                        simOpts = config["sugarscapeOptions"]
+                        simOpts["agentDecisionMaker"] = [decisionMaker]
+                        simOpts["agentDecisionModels"] = model
+                        simOpts["seed"] = seed
+                        if validParameter == True:
+                            paramString = f".{param}{parameter}."
+                            paramValue = param / 100.0 if parameterPercentage == True else param
+                            simOpts[parameter] = paramValue if type(simOpts[parameter]) != list else [paramValue, paramValue]
+                        filename = f"{path}{decisionMakerString}.{modelString}{paramString}{seed}"
+                        agentLogname = f"{path}agents.{decisionMakerString}.{modelString}{paramString}{seed}"
+                        if mode == "json":
+                            simOpts["logfile"] = f"{filename}.json"
+                            if simOpts["agentLogfile"] != None:
+                                simOpts["agentLogfile"] = f"{agentLogname}.json"
+                            simOpts["logfileFormat"] = "json"
+                        else:
+                            simOpts["logfile"] = f"{filename}.csv"
+                            if simOpts["agentLogfile"] != None:
+                                simOpts["agentLogfile"] = f"{agentLogname}.csv"
+                            simOpts["logfileFormat"] = "csv"
+                        # Enforce noninteractive, no-output mode
+                        simOpts["headlessMode"] = True
+                        simOpts["debugMode"] = ["none"]
+                        confFilePath = f"{filename}.config"
+                        confFiles.append(confFilePath)
+                        conf = open(confFilePath, 'w')
+                        conf.write(json.dumps(simOpts))
+                        conf.close()
         return confFiles
     return configs
 

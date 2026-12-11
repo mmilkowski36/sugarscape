@@ -1,0 +1,1 @@
+Choose one candidate cell for this agent to move to. Consider the agent's survival and resources. Return only a JSON object with the integer choice value, for example {"choice": 0}.
