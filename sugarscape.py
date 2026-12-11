@@ -471,6 +471,7 @@ class Sugarscape:
         self.endLog(self.agentLog)
         if "all" in self.debug or "sugarscape" in self.debug:
             print(str(self))
+        exit(0)
 
     def findActiveQuadrants(self):
         quadrants = self.configuration["environmentStartingQuadrants"]
@@ -860,8 +861,8 @@ class Sugarscape:
             self.configureAgents(numReplacements)
 
     def runSimulation(self, timesteps=5):
-        self.startLog(self.log)
         self.updateRuntimeStats()
+        self.startLog(self.log)
         if self.gui != None:
             # Simulation begins paused until start button in GUI pressed
             self.gui.updateLabels()
@@ -1135,7 +1136,7 @@ class Sugarscape:
                 tradeVolume += agent.tradeVolume
                 numTraders += 1
             agentWealthTotal += agentWealth
-            agentWealthCollected += agentWealth - (agent.lastSugar + agent.lastSpice)
+            agentWealthCollected += agentWealth - (agent.lastSugar + agent.lastSpice) if self.timestep > 0 else 0
             agentWealthBurnRate += agentTimeToLive
             agentMeanTimeToLive += agentTimeToLiveAgeLimited
             agentTotalMetabolism += agent.sugarMetabolism + agent.spiceMetabolism
@@ -1326,6 +1327,7 @@ class Sugarscape:
         else:
             agentMeanTimeToLive = 0
             agentWealthBurnRate = 0
+            loanVolume = 0
             maxRace = 0
             maxTribe = 0
             maxWealth = 0
@@ -1740,11 +1742,9 @@ def verifyConfiguration(configuration):
     numUniqueAgentDecisionModels = len(uniqueAgentDecisionModels)
     if numUniqueAgentDecisionModels > maxColors:
         if "all" in configuration["debugMode"] or "agent" in configuration["debugMode"]:
-            print(
-                f"Cannot provide {len(configuration['agentDecisionModels'])} decision models. Allocating maximum of {maxColors}.")
+            print(f"Cannot provide {len(configuration['agentDecisionModels'])} decision models. Allocating maximum of {maxColors}.")
         removeDecisionModels = uniqueAgentDecisionModels[maxColors:]
-        configuration["agentDecisionModels"] = [i for i in configuration["agentDecisionModels"] if
-                                                i not in removeDecisionModels]
+        configuration["agentDecisionModels"] = [i for i in configuration["agentDecisionModels"] if i not in removeDecisionModels]
     if configuration["environmentMaxRaces"] > maxColors:
         if "all" in configuration["debugMode"] or "sugarscape" in configuration["debugMode"] or "environment" in configuration["debugMode"]:
             print(f"Cannot provide {configuration['environmentMaxRaces']} races. Allocating maximum of {maxColors}.")

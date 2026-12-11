@@ -306,6 +306,7 @@ class Agent:
         self.resetCell()
         self.doInheritance()
 
+        self.movementNeighborhood = []
         self.neighbors = []
         self.neighborhood = []
         for disease in self.diseases:
@@ -344,7 +345,7 @@ class Agent:
         neighbors = []
         for neighborCell in neighborCells:
             neighbor = neighborCell.agent
-            if neighbor != None and neighbor.isAlive() == True:
+            if neighbor != None and self.isSocialNetworkEntryAlive(neighbor) == True:
                 neighbors.append(neighbor)
         diseasesSpread = 0
         random.shuffle(neighbors)
@@ -385,7 +386,7 @@ class Agent:
         livingDaughters = []
         livingFriends = []
         for child in self.socialNetwork["children"]:
-            if child.isAlive() == True:
+            if self.isSocialNetworkEntryAlive(child) == True:
                 livingChildren.append(child)
                 childSex = child.sex
                 if childSex == "male":
@@ -393,7 +394,7 @@ class Agent:
                 elif childSex == "female":
                     livingDaughters.append(child)
         for friend in self.socialNetwork["friends"]:
-            if friend["friend"].isAlive() == True:
+            if self.isSocialNetworkEntryAlive(friend["friend"]) == True:
                 livingFriends.append(friend["friend"])
 
         if self.inheritancePolicy == "children" and len(livingChildren) > 0:
@@ -439,7 +440,7 @@ class Agent:
         neighbors = self.cell.findNeighborAgents()
         borrowers = []
         for neighbor in neighbors:
-            if neighbor.isAlive() == False:
+            if self.isSocialNetworkEntryAlive(neighbor) == False:
                 continue
             elif neighbor.isBorrower() == True:
                 borrowers.append(neighbor)
@@ -508,7 +509,7 @@ class Agent:
         mates = []
         for neighborCell in neighborCells:
             neighbor = neighborCell.agent
-            if neighbor != None and neighbor.isAlive() == True:
+            if neighbor != None and self.isSocialNetworkEntryAlive(neighbor) == True:
                 neighborCompatibility = self.isNeighborReproductionCompatible(neighbor)
                 emptyCellsWithNeighbor = emptyCells + neighbor.findEmptyNeighborCells()
                 random.shuffle(emptyCellsWithNeighbor)
@@ -573,6 +574,7 @@ class Agent:
             # Bookkeeping before performing actions
             self.lastSugar = self.sugar
             self.lastSpice = self.spice
+            self.removeDeadSocialNetworkEntries()
             # Beginning of timestep actions
             if self.decisionMaker == "deterministic":
                 self.moveToBestCell(predeterminedMove)
@@ -611,7 +613,7 @@ class Agent:
         potentialTraders = []
         for neighborCell in neighborCells:
             neighbor = neighborCell.agent
-            if neighbor != None and neighbor.isAlive() == True:
+            if neighbor != None and self.isSocialNetworkEntryAlive(neighbor) == True:
                 neighborMRS = neighbor.marginalRateOfSubstitution
                 if neighborMRS != self.marginalRateOfSubstitution:
                     potentialTraders.append(neighbor)
@@ -942,7 +944,7 @@ class Agent:
     def findFamilyHappiness(self):
         familyHappiness = 0
         for child in self.socialNetwork["children"]:
-            if child.isAlive() == True:
+            if self.isSocialNetworkEntryAlive(child) == True:
                 familyHappiness += self.happinessUnit
                 if child.isSick() == True:
                     familyHappiness -= self.happinessUnit * 0.5
@@ -951,7 +953,7 @@ class Agent:
             else:
                 familyHappiness -= self.happinessUnit
         for mate in self.socialNetwork["mates"]:
-            if mate.isAlive() == True:
+            if self.isSocialNetworkEntryAlive(mate) == True:
                 familyHappiness += self.happinessUnit
                 if mate.isSick() == True:
                     familyHappiness -= self.happinessUnit * 0.5
@@ -968,23 +970,21 @@ class Agent:
             inGroupSex = 0
             inGroupTribe = 0
             for neighbor in potentialNeighbors:
-                neighborAge = neighbor.age
-                inRelativeAgeRange = abs(neighborAge - self.age) <= self.cell.environment.inGroupAgeRelativeRange
+                inRelativeAgeRange = abs(neighbor.age - self.age) <= self.cell.environment.inGroupAgeRelativeRange
                 inAbsoluteAgeRanges = False
                 for minAge, maxAge in self.cell.environment.inGroupAgeAbsoluteRanges:
-                    if neighborAge >= minAge and (neighborAge <= maxAge or maxAge == -1):
+                    if neighbor.age >= minAge and (neighbor.age <= maxAge or maxAge == -1):
                         inAbsoluteAgeRanges = True
                         break
                 # Neighbor is considered in-group for age if within relative or absolute age range
                 if inRelativeAgeRange or inAbsoluteAgeRanges:
                     inGroupAge += 1
 
-                neighborRace = neighbor.findRace()
-                if neighborRace == self.findRace() or neighborRace in self.cell.environment.inGroupRaces:
+                if neighbor.race == self.race or neighbor.race in self.cell.environment.inGroupRaces:
                     inGroupRace += 1
                 if neighbor.sex == self.sex:
                     inGroupSex += 1
-                if neighbor.findTribe() == self.findTribe():
+                if neighbor.findTribe() == self.tribe:
                     inGroupTribe += 1
             
             # Increase value of cell according to proportion of in-group neighbors
@@ -1059,7 +1059,7 @@ class Agent:
         neighborhood = []
         for neighborCell in newNeighborhood.keys():
             neighbor = neighborCell.agent
-            if neighbor != None and neighbor.isAlive() == True:
+            if neighbor != None and self.isSocialNetworkEntryAlive(neighbor) == True:
                 neighborhood.append(neighbor)
         neighborhood.append(self)
         if newCell == None:
@@ -1084,7 +1084,7 @@ class Agent:
     def findRace(self):
         if self.racialTags == None:
             return None
-        # race is determined by most common element in racialTags
+        # Race is determined by most common element in racial tags
         return max(set(self.racialTags), key=self.racialTags.count)
 
     def findRetaliatorsInVision(self):
@@ -1320,6 +1320,11 @@ class Agent:
             return True
         return False
 
+    def isSocialNetworkEntryAlive(self, entry):
+        if isinstance(entry, Agent):
+            return entry.isAlive()
+        return False
+
     def moveToBestCell(self, predeterminedMove=None):
         bestCell = self.findBestCell(predeterminedMove)
         if "all" in self.debug or "agent" in self.debug:
@@ -1331,7 +1336,7 @@ class Agent:
 
     def payDebt(self, loan):
         creditor = loan["creditor"]
-        if creditor.isAlive() == False:
+        if self.isSocialNetworkEntryAlive(creditor) == False:
             if creditor.inheritancePolicy != "children":
                 self.socialNetwork["creditors"].remove(loan)
                 creditor.removeDebt(loan)
@@ -1367,7 +1372,7 @@ class Agent:
         livingCreditorChildren = []
         for child in creditorChildren:
             # Children who took loans out with their parents should not owe themselves
-            if child != self and child.isAlive() == True:
+            if child != self and self.isSocialNetworkEntryAlive(child) == True:
                 livingCreditorChildren.append(child)
         numLivingChildren = len(livingCreditorChildren)
         if numLivingChildren > 0:
@@ -1411,6 +1416,7 @@ class Agent:
         bestRange = max(self.cell.environment.height, self.cell.environment.width)
         potentialCells = []
 
+        self.tribe = self.findTribe()
         for cell, travelDistance in cellsInRange:
             # Avoid attacking agents ineligible to attack
             prey = cell.agent
@@ -1443,6 +1449,15 @@ class Agent:
         rankedCells = self.sortCellsByWealth(potentialCells)
         self.updateMovementStats(rankedCells)
         return rankedCells
+
+    def removeDeadSocialNetworkEntries(self):
+        network = self.socialNetwork
+        socialNetworkEntries = [network["father"], network["mother"]] + network["children"] + network["mates"]
+        for relationship in ["children", "mates", "friends", "creditors", "debtors"]:
+            self.socialNetwork[relationship] = [entry.ID if isinstance(entry, Agent) and entry.isAlive() == False else entry for entry in self.socialNetwork[relationship]]
+        for relationship in ["father", "mother"]:
+            if isinstance(self.socialNetwork[relationship], Agent) and self.socialNetwork[relationship].isAlive() == False:
+                self.socialNetwork[relationship] = self.socialNetwork[relationship].ID
 
     def removeDebt(self, loan):
         for debtor in self.socialNetwork["debtors"]:
@@ -1479,16 +1494,8 @@ class Agent:
         self.socialNetwork["mother"] = mother
 
     def sortCellsByWealth(self, cells):
-        # Insertion sort of cells by wealth in descending order with range as a tiebreaker
-        i = 0
-        while i < len(cells):
-            j = i
-            while j > 0 and (cells[j - 1]["wealth"] < cells[j]["wealth"] or (cells[j - 1]["wealth"] == cells[j]["wealth"] and cells[j - 1]["range"] > cells[j]["range"])):
-                currCell = cells[j]
-                cells[j] = cells[j - 1]
-                cells[j - 1] = currCell
-                j -= 1
-            i += 1
+        # Sort of cells by wealth in descending order with range as a tiebreaker
+        cells.sort(key=lambda cell: (-1 * cell["wealth"], cell["range"]))
         return cells
 
     def spawnChild(self, childID, birthday, cell, configuration):
@@ -1535,7 +1542,7 @@ class Agent:
         for debtor in self.socialNetwork["debtors"]:
             debtorAgent = debtor["debtor"]
             # Cannot collect on debt since debtor is dead
-            if debtorAgent.isAlive() == False:
+            if self.isSocialNetworkEntryAlive(debtorAgent) == False:
                 self.socialNetwork["debtors"].remove(debtor)
         for creditor in self.socialNetwork["creditors"]:
             timeRemaining = (self.lastMovedTimestep - creditor["loanOrigin"]) - creditor["loanDuration"]
