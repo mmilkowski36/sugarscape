@@ -741,6 +741,11 @@ class Agent:
             bestCell = greedyBestCell
         if self.decisionMaker != "deterministic":
             bestCell = self.findLLMCell(potentialCells)
+            if bestCell == None:
+                self.lastMoveOptimal = False
+                self.lastMoveRank = 0
+                self.lastValidMoves = len(potentialCells)
+                return None
         if bestCell == greedyBestCell:
             self.lastMoveOptimal = True
         else:
@@ -1099,6 +1104,7 @@ class Agent:
         if apiKey != None:
             command.extend(["--header", f"Authorization: Bearer {apiKey}"])
         retryFeedback = ""
+        lastFailure = ""
         for attempt in range(attempts):
             userPrompt = "Choose one of the available squares."
             if retryFeedback != "":
@@ -1113,12 +1119,23 @@ class Agent:
                 response = subprocess.run(requestCommand, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                           universal_newlines=True, timeout=timeout)
             except subprocess.TimeoutExpired as error:
-                raise RuntimeError(f"LLM request timed out after {timeout} seconds: {error}") from error
+                lastFailure = f"request timed out after {timeout} seconds"
+                retryFeedback = lastFailure
+                continue
             if response.returncode != 0:
-                raise RuntimeError(f"LLM transport failed: {response.stderr.strip()}")
-            responseBody, statusCode = response.stdout.rsplit("\n", 1)
+                lastFailure = f"LLM transport failed: {response.stderr.strip()}"
+                retryFeedback = lastFailure
+                continue
+            try:
+                responseBody, statusCode = response.stdout.rsplit("\n", 1)
+            except ValueError:
+                lastFailure = "LLM response did not include an HTTP status code"
+                retryFeedback = lastFailure
+                continue
             if not statusCode.startswith("2"):
-                raise RuntimeError(f"LLM request failed with HTTP {statusCode} at {endpoint} for model {model}: {responseBody.strip()}")
+                lastFailure = f"HTTP {statusCode}: {responseBody.strip()[:300]}"
+                retryFeedback = lastFailure
+                continue
             try:
                 result = json.loads(responseBody)
                 content = result["choices"][0]["message"]["content"]
@@ -1129,8 +1146,7 @@ class Agent:
                     raise ValueError("Coordinates must be integers.")
             except (ValueError, TypeError, KeyError, IndexError) as error:
                 retryFeedback = f"the response was not a valid [x, y] coordinate pair ({error})"
-                if attempt + 1 == attempts:
-                    raise RuntimeError(f"LLM returned an invalid response after {attempts} attempts: {responseBody.strip()}") from error
+                lastFailure = f"invalid LLM response: {responseBody.strip()[:300]}"
                 continue
 
             x = coordinates[0]
@@ -1140,8 +1156,10 @@ class Agent:
                 if targetCell.x == x and targetCell.y == y:
                     return targetCell
             retryFeedback = f"[{x}, {y}] is not one of the available squares"
-            if attempt + 1 == attempts:
-                raise RuntimeError(f"LLM selected unavailable coordinates [{x}, {y}] after {attempts} attempts.")
+            lastFailure = f"LLM selected unavailable coordinates [{x}, {y}]"
+        if "all" in self.debug or "agent" in self.debug:
+            print(f"Agent {self.ID} failed to get a valid LLM move after {attempts} attempts and did not move. Last failure: {lastFailure}.", file=sys.stderr)
+        return None
 
     def findHappiness(self):
         return self.conflictHappiness + self.familyHappiness + self.healthHappiness + self.socialHappiness + self.wealthHappiness
@@ -1457,6 +1475,9 @@ class Agent:
 
     def moveToBestCell(self, predeterminedMove=None):
         bestCell = self.findBestCell(predeterminedMove)
+        if bestCell == None:
+            self.lastMovedTimestep = self.timestep
+            return
         if "all" in self.debug or "agent" in self.debug:
             print(f"Agent {self.ID} moving to ({bestCell.x},{bestCell.y})")
         if self.findAggression() > 0:

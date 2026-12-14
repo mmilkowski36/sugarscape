@@ -175,7 +175,7 @@ agentLLMProviderPrefixes: {modelPrefix: environmentPrefix, ...}
     Default: {"claude-": "ANTHROPIC", "gemini-": "GEMINI", "gpt-": "OPENAI", "llama": "LLAMA", "o1": "OPENAI", "o3": "OPENAI", "o4": "OPENAI"}
 
 agentLLMAttempts: int
-    Maximum number of requests for an invalid or malformed LLM move response.
+    Maximum number of attempts for an LLM movement decision. After all attempts fail, the agent stays in its current cell and the simulation continues; debug mode reports the failure.
     Default: 3
 
 agentLLMMaxTokens: int
