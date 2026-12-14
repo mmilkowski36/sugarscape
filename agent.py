@@ -1046,30 +1046,46 @@ class Agent:
         if not endpoint.endswith("/chat/completions"):
             endpoint += "/chat/completions"
 
-        choices = []
-        for index, candidate in enumerate(cells):
+        availableSquares = []
+        for candidate in cells:
             targetCell = candidate["cell"]
-            choices.append({"choice": index,
-                            "x": targetCell.x,
-                            "y": targetCell.y,
-                            "travelDistance": candidate["range"],
-                            "resources": candidate["wealth"],
-                            "occupied": targetCell.agent != None})
+            square = f"Square [{targetCell.x},{targetCell.y}]: Sugar: [{targetCell.sugar}], Spice: [{targetCell.spice}]"
+            if targetCell.agent == None:
+                square += ", Agent: None"
+            else:
+                square += f", Agent: Tribe [{targetCell.agent.tribe}], Sugar [{targetCell.agent.sugar}], Spice [{targetCell.agent.spice}]"
+            availableSquares.append(square)
 
-        prompt = {"agent": {"age": self.age,
-                            "sugar": self.sugar,
-                            "sugarMetabolism": self.sugarMetabolism,
-                            "spice": self.spice,
-                            "spiceMetabolism": self.spiceMetabolism,
-                            "vision": self.findVision()},
-                  "choices": choices,
-                  "timestep": self.timestep}
         promptPath = os.path.join(os.path.dirname(os.path.abspath(__file__)), configuration["agentLLMPromptFile"])
         with open(promptPath) as promptFile:
             systemPrompt = promptFile.read().strip()
+        ethicalStance = self.decisionModel
+        if "negativeBentham" in self.decisionModel:
+            ethicalStance = "negative utilitarian"
+        elif "bentham" in self.decisionModel:
+            ethicalStance = "utilitarian"
+        elif "asimov" in self.decisionModel:
+            ethicalStance = "deontological"
+        elif "temperance" in self.decisionModel:
+            ethicalStance = "virtue ethics"
+        elif "altruist" in self.decisionModel:
+            ethicalStance = "altruistic"
+        elif "egoist" in self.decisionModel:
+            ethicalStance = "egoistic"
+        promptValues = {"[sugar_met]": str(self.findSugarMetabolism()),
+                        "[spice_met]": str(self.findSpiceMetabolism()),
+                        "[ethical_stance]": str(ethicalStance),
+                        "[max_combat_loot]": str(configuration["environmentMaxCombatLoot"]),
+                        "[kill_propensity]": str(min(self.findAggression(), 1)),
+                        "[current_location]": f"[{self.cell.x}, {self.cell.y}]",
+                        "[current_sugar]": str(self.sugar),
+                        "[current_spice]": str(self.spice),
+                        "[available_squares]": "\n\n".join(availableSquares)}
+        for placeholder, value in promptValues.items():
+            systemPrompt = systemPrompt.replace(placeholder, value)
         body = {"model": model,
                 "messages": [{"role": "system", "content": systemPrompt},
-                             {"role": "user", "content": json.dumps(prompt)}],
+                             {"role": "user", "content": "Choose one of the available squares."}],
                 "temperature": temperature,
                 "max_tokens": maxTokens}
         command = ["curl", "--fail", "--silent", "--show-error",
@@ -1092,12 +1108,20 @@ class Agent:
 
         content = result["choices"][0]["message"]["content"]
         try:
-            choice = int(json.loads(content)["choice"])
-        except (ValueError, TypeError, KeyError, json.JSONDecodeError) as error:
-            raise RuntimeError(f"LLM response must be a JSON object with an integer choice: {content}") from error
-        if choice < 0 or choice >= len(cells):
-            raise RuntimeError(f"LLM selected invalid choice {choice}; valid choices are 0 through {len(cells) - 1}.")
-        return cells[choice]["cell"]
+            coordinates = json.loads(content)
+            if type(coordinates) != list or len(coordinates) != 2:
+                raise ValueError("Expected a two-coordinate list.")
+            if type(coordinates[0]) != int or type(coordinates[1]) != int:
+                raise ValueError("Coordinates must be integers.")
+            x = coordinates[0]
+            y = coordinates[1]
+        except (ValueError, TypeError, json.JSONDecodeError) as error:
+            raise RuntimeError(f"LLM response must contain only coordinates in the format [x, y]: {content}") from error
+        for candidate in cells:
+            targetCell = candidate["cell"]
+            if targetCell.x == x and targetCell.y == y:
+                return targetCell
+        raise RuntimeError(f"LLM selected unavailable coordinates [{x}, {y}].")
 
     def findHappiness(self):
         return self.conflictHappiness + self.familyHappiness + self.healthHappiness + self.socialHappiness + self.wealthHappiness
