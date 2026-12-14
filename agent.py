@@ -1039,9 +1039,9 @@ class Agent:
         if baseURL == None:
             raise RuntimeError("LLM_BASE_URL must be set when agentDecisionMaker selects an LLM model.")
         model = self.decisionMaker
-        maxTokens = int(os.environ.get("LLM_MAX_TOKENS", 100))
-        temperature = float(os.environ.get("LLM_TEMPERATURE", 0.7))
-        timeout = float(os.environ.get("LLM_TIMEOUT", 60))
+        maxTokens = configuration["agentLLMMaxTokens"]
+        temperature = configuration["agentLLMTemperature"]
+        timeout = configuration["agentLLMTimeout"]
         endpoint = baseURL.rstrip("/")
         if not endpoint.endswith("/chat/completions"):
             endpoint += "/chat/completions"

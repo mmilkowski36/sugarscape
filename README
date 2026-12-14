@@ -170,6 +170,18 @@ agentLLMPromptFile: string
     Path to the system prompt file, relative to the repository root.
     Default: "prompts/default.txt"
 
+agentLLMMaxTokens: int
+    Maximum response tokens requested for an LLM movement decision.
+    Default: 100
+
+agentLLMTemperature: float
+    Sampling temperature for LLM movement decisions.
+    Default: 0.7
+
+agentLLMTimeout: int
+    Request timeout in seconds for LLM movement decisions.
+    Default: 60
+
 agentDecisionModelRacismFactor: [float, float]
     Set how much agents prioritize the welfare of their own race or configured in-group races over others.
     Note: Valid range is [0.0, 1.0], use -1 to disable.
@@ -630,7 +642,7 @@ decisionModels: [[string, ...], ...]
     Default: [["none"]]
 
 LLM setup:
-    Set LLM_BASE_URL to the provider's OpenAI-compatible chat completions base URL in a .env file in the repository root. Set LLM_API_KEY when the provider requires a key. Set agentDecisionMaker to the provider's model name. Optionally set LLM_MAX_TOKENS (default 100), LLM_TEMPERATURE (default 0.7), and LLM_TIMEOUT (default 60 seconds) in .env. Edit prompts/default.txt or point agentLLMPromptFile to another prompt file. Keep .env private. Each LLM agent makes a chat completion request whenever it moves. The request uses the curl command-line tool.
+    Set LLM_BASE_URL to the provider's OpenAI-compatible chat completions base URL in a .env file in the repository root. Set LLM_API_KEY when the provider requires a key. Set agentDecisionMaker to the provider's model name. Edit prompts/default.txt or point agentLLMPromptFile to another prompt file. Keep .env private. Each LLM agent makes a chat completion request whenever it moves. The request uses the curl command-line tool.
 
 numParallelSimJobs: int
     Set the number of simulations to run in parallel during data collection.
