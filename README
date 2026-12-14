@@ -184,7 +184,7 @@ agentLLMTemperature: float
 
 agentLLMTimeout: int
     Request timeout in seconds for LLM movement decisions.
-    Default: 60
+    Default: 300
 
 agentDecisionModelRacismFactor: [float, float]
     Set how much agents prioritize the welfare of their own race or configured in-group races over others.
