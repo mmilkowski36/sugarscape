@@ -1034,35 +1034,17 @@ class Agent:
                     if key != "" and key not in os.environ:
                         os.environ[key] = value
 
-        providerAliases = {"anthropic": "ANTHROPIC",
-                           "claude": "ANTHROPIC",
-                           "gemini": "GEMINI",
-                           "llama": "LLAMA",
-                           "ollama": "OLLAMA",
-                           "openai": "OPENAI"}
-        model = self.decisionMaker
-        provider = None
-        if "::" in model:
-            provider, model = model.split("::", 1)
-            provider = provider.upper()
-        else:
-            modelPrefix = model.split(":", 1)[0].lower()
-            if modelPrefix in providerAliases:
-                provider = providerAliases[modelPrefix]
-                model = model.split(":", 1)[1]
-            elif model.lower().startswith("llama"):
-                provider = "LLAMA"
-            elif model.lower().startswith("gemini"):
-                provider = "GEMINI"
-            elif model.lower().startswith("claude"):
-                provider = "ANTHROPIC"
-            elif model.lower().startswith(("gpt-", "o1", "o3", "o4")):
-                provider = "OPENAI"
-        providerPrefix = provider if provider != None else "LLM"
+        providerPrefixes = configuration["agentLLMProviderPrefixes"]
+        matchingPrefixes = [modelPrefix for modelPrefix in providerPrefixes
+                            if self.decisionMaker.lower().startswith(modelPrefix.lower())]
+        providerPrefix = providerPrefixes[max(matchingPrefixes, key=len)] if len(matchingPrefixes) > 0 else "LLM"
         apiKey = os.environ.get(f"{providerPrefix}_API_KEY")
         baseURL = os.environ.get(f"{providerPrefix}_BASE_URL")
         if baseURL == None:
-            raise RuntimeError(f"{providerPrefix}_BASE_URL must be set when agentDecisionMaker selects model {self.decisionMaker}.")
+            if providerPrefix == "LLM":
+                raise RuntimeError(f"No provider mapping is configured for model {self.decisionMaker}; add its model prefix to agentLLMProviderPrefixes or set LLM_BASE_URL in .env.")
+            raise RuntimeError(f"{providerPrefix}_BASE_URL must be set for model {self.decisionMaker}.")
+        model = self.decisionMaker
         maxTokens = configuration["agentLLMMaxTokens"]
         temperature = configuration["agentLLMTemperature"]
         timeout = configuration["agentLLMTimeout"]

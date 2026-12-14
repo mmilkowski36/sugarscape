@@ -1873,6 +1873,7 @@ if __name__ == "__main__":
                      "agentLoanDuration": [0, 0],
                      "agentLLMMaxTokens": 100,
                      "agentLLMPromptFile": "prompts/default.txt",
+                     "agentLLMProviderPrefixes": {"claude-": "ANTHROPIC", "gemini-": "GEMINI", "gpt-": "OPENAI", "llama": "LLAMA", "o1": "OPENAI", "o3": "OPENAI", "o4": "OPENAI"},
                      "agentLLMTemperature": 0.7,
                      "agentLLMTimeout": 60,
                      "agentLogfile": None,
