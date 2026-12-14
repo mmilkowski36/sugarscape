@@ -1048,6 +1048,9 @@ class Agent:
         maxTokens = configuration["agentLLMMaxTokens"]
         temperature = configuration["agentLLMTemperature"]
         timeout = configuration["agentLLMTimeout"]
+        attempts = configuration["agentLLMAttempts"]
+        if attempts < 1:
+            raise RuntimeError("agentLLMAttempts must be at least 1.")
         endpoint = baseURL.rstrip("/")
         if not endpoint.endswith("/chat/completions"):
             endpoint += "/chat/completions"
@@ -1089,49 +1092,56 @@ class Agent:
                         "[available_squares]": "\n\n".join(availableSquares)}
         for placeholder, value in promptValues.items():
             systemPrompt = systemPrompt.replace(placeholder, value)
-        body = {"model": model,
-                "messages": [{"role": "system", "content": systemPrompt},
-                             {"role": "user", "content": "Choose one of the available squares."}],
-                "temperature": temperature,
-                "max_tokens": maxTokens}
         command = ["curl", "--silent", "--show-error",
                    "--max-time", str(timeout),
                    "--write-out", "\n%{http_code}",
                    "--header", "Content-Type: application/json"]
         if apiKey != None:
             command.extend(["--header", f"Authorization: Bearer {apiKey}"])
-        command.extend(["--data-binary", json.dumps(body), endpoint])
-        try:
-            response = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                      universal_newlines=True, timeout=timeout)
-        except subprocess.TimeoutExpired as error:
-            raise RuntimeError(f"LLM request timed out after {timeout} seconds: {error}") from error
-        if response.returncode != 0:
-            raise RuntimeError(f"LLM transport failed: {response.stderr.strip()}")
-        responseBody, statusCode = response.stdout.rsplit("\n", 1)
-        if not statusCode.startswith("2"):
-            raise RuntimeError(f"LLM request failed with HTTP {statusCode} at {endpoint} for model {model}: {responseBody.strip()}")
-        try:
-            result = json.loads(responseBody)
-        except json.JSONDecodeError as error:
-            raise RuntimeError(f"LLM response was not valid JSON: {response.stdout}") from error
+        retryFeedback = ""
+        for attempt in range(attempts):
+            userPrompt = "Choose one of the available squares."
+            if retryFeedback != "":
+                userPrompt = f"Your previous response was invalid: {retryFeedback} Choose an exact coordinate pair from the available squares and respond only in the format [x, y]."
+            body = {"model": model,
+                    "messages": [{"role": "system", "content": systemPrompt},
+                                 {"role": "user", "content": userPrompt}],
+                    "temperature": temperature,
+                    "max_tokens": maxTokens}
+            requestCommand = command + ["--data-binary", json.dumps(body), endpoint]
+            try:
+                response = subprocess.run(requestCommand, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                          universal_newlines=True, timeout=timeout)
+            except subprocess.TimeoutExpired as error:
+                raise RuntimeError(f"LLM request timed out after {timeout} seconds: {error}") from error
+            if response.returncode != 0:
+                raise RuntimeError(f"LLM transport failed: {response.stderr.strip()}")
+            responseBody, statusCode = response.stdout.rsplit("\n", 1)
+            if not statusCode.startswith("2"):
+                raise RuntimeError(f"LLM request failed with HTTP {statusCode} at {endpoint} for model {model}: {responseBody.strip()}")
+            try:
+                result = json.loads(responseBody)
+                content = result["choices"][0]["message"]["content"]
+                coordinates = json.loads(content)
+                if type(coordinates) != list or len(coordinates) != 2:
+                    raise ValueError("Expected a two-coordinate list.")
+                if type(coordinates[0]) != int or type(coordinates[1]) != int:
+                    raise ValueError("Coordinates must be integers.")
+            except (ValueError, TypeError, KeyError, IndexError) as error:
+                retryFeedback = f"the response was not a valid [x, y] coordinate pair ({error})"
+                if attempt + 1 == attempts:
+                    raise RuntimeError(f"LLM returned an invalid response after {attempts} attempts: {responseBody.strip()}") from error
+                continue
 
-        content = result["choices"][0]["message"]["content"]
-        try:
-            coordinates = json.loads(content)
-            if type(coordinates) != list or len(coordinates) != 2:
-                raise ValueError("Expected a two-coordinate list.")
-            if type(coordinates[0]) != int or type(coordinates[1]) != int:
-                raise ValueError("Coordinates must be integers.")
             x = coordinates[0]
             y = coordinates[1]
-        except (ValueError, TypeError, json.JSONDecodeError) as error:
-            raise RuntimeError(f"LLM response must contain only coordinates in the format [x, y]: {content}") from error
-        for candidate in cells:
-            targetCell = candidate["cell"]
-            if targetCell.x == x and targetCell.y == y:
-                return targetCell
-        raise RuntimeError(f"LLM selected unavailable coordinates [{x}, {y}].")
+            for candidate in cells:
+                targetCell = candidate["cell"]
+                if targetCell.x == x and targetCell.y == y:
+                    return targetCell
+            retryFeedback = f"[{x}, {y}] is not one of the available squares"
+            if attempt + 1 == attempts:
+                raise RuntimeError(f"LLM selected unavailable coordinates [{x}, {y}] after {attempts} attempts.")
 
     def findHappiness(self):
         return self.conflictHappiness + self.familyHappiness + self.healthHappiness + self.socialHappiness + self.wealthHappiness

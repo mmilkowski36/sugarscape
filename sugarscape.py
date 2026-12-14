@@ -1871,6 +1871,7 @@ if __name__ == "__main__":
                      "agentLeader": False,
                      "agentLendingFactor": [0, 0],
                      "agentLoanDuration": [0, 0],
+                     "agentLLMAttempts": 3,
                      "agentLLMMaxTokens": 100,
                      "agentLLMPromptFile": "prompts/default.txt",
                      "agentLLMProviderPrefixes": {"claude-": "ANTHROPIC", "gemini-": "GEMINI", "gpt-": "OPENAI", "llama": "LLAMA", "o1": "OPENAI", "o3": "OPENAI", "o4": "OPENAI"},

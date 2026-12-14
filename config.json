@@ -43,6 +43,7 @@
         "agentLeader": false,
         "agentLendingFactor": [1, 1],
         "agentLoanDuration": [5, 5],
+        "agentLLMAttempts": 3,
         "agentLLMMaxTokens": 100,
         "agentLLMPromptFile": "prompts/default.txt",
         "agentLLMProviderPrefixes": {"claude-": "ANTHROPIC", "gemini-": "GEMINI", "gpt-": "OPENAI", "llama": "LLAMA", "o1": "OPENAI", "o3": "OPENAI", "o4": "OPENAI"},
