@@ -1034,11 +1034,35 @@ class Agent:
                     if key != "" and key not in os.environ:
                         os.environ[key] = value
 
-        apiKey = os.environ.get("LLM_API_KEY")
-        baseURL = os.environ.get("LLM_BASE_URL")
-        if baseURL == None:
-            raise RuntimeError("LLM_BASE_URL must be set when agentDecisionMaker selects an LLM model.")
+        providerAliases = {"anthropic": "ANTHROPIC",
+                           "claude": "ANTHROPIC",
+                           "gemini": "GEMINI",
+                           "llama": "LLAMA",
+                           "ollama": "OLLAMA",
+                           "openai": "OPENAI"}
         model = self.decisionMaker
+        provider = None
+        if "::" in model:
+            provider, model = model.split("::", 1)
+            provider = provider.upper()
+        else:
+            modelPrefix = model.split(":", 1)[0].lower()
+            if modelPrefix in providerAliases:
+                provider = providerAliases[modelPrefix]
+                model = model.split(":", 1)[1]
+            elif model.lower().startswith("llama"):
+                provider = "LLAMA"
+            elif model.lower().startswith("gemini"):
+                provider = "GEMINI"
+            elif model.lower().startswith("claude"):
+                provider = "ANTHROPIC"
+            elif model.lower().startswith(("gpt-", "o1", "o3", "o4")):
+                provider = "OPENAI"
+        providerPrefix = provider if provider != None else "LLM"
+        apiKey = os.environ.get(f"{providerPrefix}_API_KEY")
+        baseURL = os.environ.get(f"{providerPrefix}_BASE_URL")
+        if baseURL == None:
+            raise RuntimeError(f"{providerPrefix}_BASE_URL must be set when agentDecisionMaker selects model {self.decisionMaker}.")
         maxTokens = configuration["agentLLMMaxTokens"]
         temperature = configuration["agentLLMTemperature"]
         timeout = configuration["agentLLMTimeout"]
@@ -1088,8 +1112,9 @@ class Agent:
                              {"role": "user", "content": "Choose one of the available squares."}],
                 "temperature": temperature,
                 "max_tokens": maxTokens}
-        command = ["curl", "--fail", "--silent", "--show-error",
+        command = ["curl", "--silent", "--show-error",
                    "--max-time", str(timeout),
+                   "--write-out", "\n%{http_code}",
                    "--header", "Content-Type: application/json"]
         if apiKey != None:
             command.extend(["--header", f"Authorization: Bearer {apiKey}"])
@@ -1098,11 +1123,14 @@ class Agent:
             response = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                       universal_newlines=True, timeout=timeout)
         except subprocess.TimeoutExpired as error:
-            raise RuntimeError(f"LLM request failed: {error}") from error
+            raise RuntimeError(f"LLM request timed out after {timeout} seconds: {error}") from error
         if response.returncode != 0:
-            raise RuntimeError(f"LLM request failed: {response.stderr.strip()}")
+            raise RuntimeError(f"LLM transport failed: {response.stderr.strip()}")
+        responseBody, statusCode = response.stdout.rsplit("\n", 1)
+        if not statusCode.startswith("2"):
+            raise RuntimeError(f"LLM request failed with HTTP {statusCode} at {endpoint} for model {model}: {responseBody.strip()}")
         try:
-            result = json.loads(response.stdout)
+            result = json.loads(responseBody)
         except json.JSONDecodeError as error:
             raise RuntimeError(f"LLM response was not valid JSON: {response.stdout}") from error
 
