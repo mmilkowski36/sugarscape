@@ -823,6 +823,7 @@ class Agent:
 
         # These endowments should always come from the same parent for sensible outcomes
         pairedEndowments = {
+        "decisionMaker": [self.decisionMaker, mate.decisionMaker],
         "decisionModel": [self.decisionModel, mate.decisionModel],
         "decisionModelAgeismFactor": [self.decisionModelAgeismFactor, mate.decisionModelAgeismFactor],
         "decisionModelFactor": [self.decisionModelFactor, mate.decisionModelFactor],
